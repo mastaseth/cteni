@@ -1,0 +1,17 @@
+<!DOCTYPE html><html lang="cs"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Čtení thajsky</title><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="ikona.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Čtení thajsky">
+<style>body{font:18px/1.5 -apple-system,system-ui,sans-serif;background:#f6efe2;color:#2b2118;display:grid;place-items:center;min-height:90vh;margin:0;padding:20px}form{width:min(380px,100%)}input,button{font:inherit;width:100%;box-sizing:border-box;padding:12px;margin-top:10px;border-radius:10px;border:1px solid #c9b797}button{background:#a8431f;color:#fff;border:0}</style></head>
+<body><form id="f" hidden><label for="h">Heslo</label><input id="h" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"><button>Otevřít</button></form><p id="s" role="status">Načítám…</p>
+<script>(async()=>{const $=i=>document.getElementById(i),say=t=>$('s').textContent=t;
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+const db=(m,v)=>new Promise((ok,no)=>{const o=indexedDB.open('cteni-klic',1);o.onupgradeneeded=()=>o.result.createObjectStore('k');o.onerror=()=>no(o.error);o.onsuccess=()=>{const s=o.result.transaction('k',m).objectStore('k'),r=v?s.put(v,'k'):s.get('k');r.onsuccess=()=>{ok(r.result);o.result.close()};r.onerror=()=>no(r.error)}});
+let b;try{const r=await fetch('obsah.bin');if(!r.ok)throw 0;b=new Uint8Array(await r.arrayBuffer())}catch(e){return say('Obsah se nepodařilo načíst. Připoj se k internetu a otevři stránku znovu.')}
+const otevri=async k=>{window.KLIC=k;const t=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(16,28)},k,b.slice(28)));document.open();document.write(t);document.close()};
+try{const k=await db('readonly');if(k)return await otevri(k)}catch(e){}
+say('');$('f').hidden=false;
+// stary obsah z iPadu mohl byt zasifrovany jinym heslem: stahnout cerstvy, bez spojeni nechat puvodni
+const cerstvy=async()=>{const c=await caches.open('cteni'),o=await c.match('obsah.bin');await c.delete('obsah.bin');try{const r=await fetch('obsah.bin',{cache:'reload'});if(!r.ok)throw 0;b=new Uint8Array(await r.arrayBuffer());return true}catch(e){if(o)await c.put('obsah.bin',o);return false}};
+const klic=async h=>{const k=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b.slice(0,16),iterations:600000,hash:'SHA-256'},await crypto.subtle.importKey('raw',new TextEncoder().encode(h),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['decrypt']);try{await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(16,28)},k,b.slice(28));return k}catch(e){return null}};
+$('f').onsubmit=async e=>{e.preventDefault();const h=$('h').value.replace(/\s+/g,'').toLowerCase();if(!h)return say('Napiš heslo.');say('Otevírám…');let k;
+try{k=await klic(h);if(!k){let n=false;try{n=await cerstvy()}catch(e){}if(n)k=await klic(h);if(!k)return say('Heslo nesedí. Napsal jsi '+h.length+' znaků: '+h+(n?'':' (iPad je bez internetu, zkouším jen uloženou verzi)'))}}catch(e){return say('Appku se nepodařilo otevřít ('+(e&&e.name||e)+'). Heslo za to nemůže.')}
+try{await db('readwrite',k)}catch(e){}await otevri(k)};
+})()</script></body></html>
